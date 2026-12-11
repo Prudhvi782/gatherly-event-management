@@ -1,0 +1,260 @@
+
+generator client {
+  provider = "prisma-client"
+  output   = "../src/generated/prisma"
+}
+
+datasource db {
+  provider = "postgresql"
+}
+
+enum EventMode {
+  ONLINE
+  OFFLINE
+}
+
+enum EventStatus {
+  DRAFT
+  PUBLISHED
+  CANCELLED
+}
+
+enum RegistrationStatus {
+  CONFIRMED
+  CANCELLED
+}
+
+enum PageSectionType {
+  ABOUT
+  SCHEDULE
+  SPEAKERS
+  SPONSORS
+  VENUE
+  FAQS
+  CONTACT
+  CUSTOM
+}
+
+enum FormFieldType {
+  SHORT_TEXT
+  LONG_TEXT
+  EMAIL
+  PHONE
+  NUMBER
+  DROPDOWN
+  RADIO
+  CHECKBOX
+  DATE
+}
+
+enum MediaType {
+  IMAGE
+  VIDEO
+}
+
+model Organization {
+  id           String   @id @default(cuid())
+  name         String
+  email        String   @unique
+  phone        String
+  passwordHash String
+  logoUrl      String?
+  description  String?
+  isActive     Boolean  @default(true)
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+
+  sessions Session[]
+  events   Event[]
+}
+
+model Session {
+  id             String   @id @default(cuid())
+  tokenHash      String   @unique
+  organizationId String
+  expiresAt      DateTime
+  createdAt      DateTime @default(now())
+
+  organization Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+
+  @@index([organizationId])
+  @@index([expiresAt])
+}
+
+model Event {
+  id                   String      @id @default(cuid())
+  organizationId       String
+  name                 String
+  slug                 String      @unique
+  description          String      @db.Text
+  category             String
+  mode                 EventMode
+  status               EventStatus @default(DRAFT)
+  startAt              DateTime
+  endAt                DateTime
+  venue                String?
+  location             String?
+  onlineUrl            String?
+  organizerName        String
+  organizerContact     String
+  bannerUrl            String?
+  logoUrl              String?
+  registrationOpenAt   DateTime?
+  registrationCloseAt  DateTime?
+  maxRegistrations      Int?
+  registrationCount     Int         @default(0)
+  createdAt             DateTime    @default(now())
+  updatedAt             DateTime    @updatedAt
+
+  organization Organization    @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  landingPage  LandingPage?
+  registrationForm RegistrationForm?
+  ticketCategories TicketCategory[]
+  registrations    Registration[]
+  media            EventMedia[]
+
+  @@index([organizationId])
+  @@index([status])
+  @@index([startAt])
+  @@index([registrationCloseAt])
+}
+
+model LandingPage {
+  id          String   @id @default(cuid())
+  eventId     String   @unique
+  template    String   @default("default")
+  heading     String?
+  description String?  @db.Text
+  highlights  Json?
+  theme       Json?
+  isPublished Boolean  @default(false)
+  publishedAt DateTime?
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  event    Event         @relation(fields: [eventId], references: [id], onDelete: Cascade)
+  sections PageSection[]
+}
+
+model PageSection {
+  id            String          @id @default(cuid())
+  landingPageId String
+  type          PageSectionType
+  title         String?
+  content       Json?
+  position      Int             @default(0)
+  isVisible     Boolean         @default(true)
+  createdAt     DateTime        @default(now())
+  updatedAt     DateTime        @updatedAt
+
+  landingPage LandingPage @relation(fields: [landingPageId], references: [id], onDelete: Cascade)
+
+  @@index([landingPageId, position])
+}
+
+model RegistrationForm {
+  id        String   @id @default(cuid())
+  eventId   String   @unique
+  title     String   @default("Registration Form")
+  isActive  Boolean  @default(true)
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  event  Event            @relation(fields: [eventId], references: [id], onDelete: Cascade)
+  fields RegistrationField[]
+}
+
+model RegistrationField {
+  id        String         @id @default(cuid())
+  formId    String
+  label     String
+  fieldKey  String
+  type      FormFieldType
+  isRequired Boolean       @default(false)
+  options   Json?
+  config    Json?
+  position  Int            @default(0)
+  createdAt DateTime       @default(now())
+  updatedAt DateTime       @updatedAt
+
+  form    RegistrationForm  @relation(fields: [formId], references: [id], onDelete: Cascade)
+  answers RegistrationAnswer[]
+
+  @@unique([formId, fieldKey])
+  @@index([formId, position])
+}
+
+model TicketCategory {
+  id          String   @id @default(cuid())
+  eventId     String
+  name        String
+  description String?
+  capacity    Int
+  soldCount   Int      @default(0)
+  isActive    Boolean  @default(true)
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  event         Event          @relation(fields: [eventId], references: [id], onDelete: Cascade)
+  registrations Registration[]
+
+  @@unique([eventId, name])
+  @@index([eventId])
+}
+
+model Registration {
+  id               String             @id @default(cuid())
+  registrationCode String             @unique
+  eventId          String
+  ticketCategoryId String
+  fullName         String
+  email            String
+  phone            String?
+  status           RegistrationStatus @default(CONFIRMED)
+  registeredAt     DateTime           @default(now())
+  updatedAt        DateTime           @updatedAt
+
+  event         Event               @relation(fields: [eventId], references: [id], onDelete: Cascade)
+  ticketCategory TicketCategory     @relation(fields: [ticketCategoryId], references: [id], onDelete: Restrict)
+  answers       RegistrationAnswer[]
+
+  @@index([eventId, registeredAt])
+  @@index([eventId, fullName])
+  @@index([eventId, email])
+  @@index([eventId, phone])
+  @@index([ticketCategoryId])
+  @@index([status])
+}
+
+model RegistrationAnswer {
+  id             String   @id @default(cuid())
+  registrationId String
+  fieldId        String?
+  fieldLabel     String
+  fieldKey       String
+  value          Json
+  createdAt      DateTime @default(now())
+
+  registration Registration      @relation(fields: [registrationId], references: [id], onDelete: Cascade)
+  field        RegistrationField? @relation(fields: [fieldId], references: [id], onDelete: SetNull)
+
+  @@index([registrationId])
+  @@index([fieldId])
+}
+
+model EventMedia {
+  id        String    @id @default(cuid())
+  eventId   String
+  type      MediaType
+  url       String
+  caption   String?
+  position  Int       @default(0)
+  createdAt DateTime  @default(now())
+
+  event Event @relation(fields: [eventId], references: [id], onDelete: Cascade)
+
+  @@index([eventId, position])
+}
+
+
+
